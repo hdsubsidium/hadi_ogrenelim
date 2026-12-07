@@ -1,7 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'core/progress.dart';
 import 'core/sound.dart';
 
 Future<void> main() async {
@@ -10,5 +11,6 @@ Future<void> main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
-  runApp(HadiOgrenelimApp(player: JustAudioSoundPlayer()));
+  final progress = await ProgressStore.load();
+  runApp(HadiOgrenelimApp(player: JustAudioSoundPlayer(), progress: progress));
 }

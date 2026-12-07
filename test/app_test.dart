@@ -7,6 +7,7 @@ import 'package:hadi_ogrenelim/data/catalog.dart';
 import 'package:hadi_ogrenelim/features/quiz/quiz_engine.dart';
 import 'package:hadi_ogrenelim/features/quiz/quiz_screen.dart';
 import 'package:hadi_ogrenelim/features/splash/splash_screen.dart';
+import 'package:hadi_ogrenelim/widgets/anim/motion.dart';
 import 'package:hadi_ogrenelim/widgets/learning_card.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,7 +16,11 @@ import 'helpers.dart';
 void main() {
   late FakeSoundPlayer sound;
 
-  setUp(() => sound = FakeSoundPlayer());
+  setUp(() {
+    sound = FakeSoundPlayer();
+    // Bitmeyen süs animasyonları pumpAndSettle'ı kilitler.
+    Motion.ambient = false;
+  });
 
   Future<void> pumpHome(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
@@ -27,7 +32,7 @@ void main() {
 
   testWidgets('açılış ekranı ana sayfaya geçer', (tester) async {
     await tester.pumpWidget(HadiOgrenelimApp(player: sound));
-    expect(find.text('Hadi Öğrenelim!'), findsOneWidget);
+    expect(find.text('Öğrenmeye hoş geldin'), findsOneWidget);
 
     await tester.pump(SplashScreen.duration);
     await tester.pumpAndSettle();

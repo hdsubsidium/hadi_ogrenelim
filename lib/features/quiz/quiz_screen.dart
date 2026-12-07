@@ -4,9 +4,14 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/progress.dart';
 import '../../core/sound.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../widgets/anim/confetti.dart';
+import '../../widgets/anim/entrance.dart';
+import '../../widgets/anim/floating.dart';
+import '../../widgets/anim/motion.dart';
 import '../../widgets/learning_card.dart';
 import '../../widgets/wave_header.dart';
 import 'quiz_engine.dart';
@@ -33,7 +38,21 @@ class _QuizScreenState extends State<QuizScreen> {
   bool _firstTry = true;
   bool _locked = false;
   bool _finished = false;
+  bool _newRecord = false;
+  int _streak = 0;
+  String? _cheer;
   final Map<String, CardFeedback> _feedback = {};
+  final _confetti = ConfettiController();
+  final _random = math.Random();
+
+  static const _cheers = [
+    'Harika!',
+    'Bravo!',
+    'Süper!',
+    'Aferin!',
+    'Çok güzel!',
+    'Yaşasın!',
+  ];
 
   /// Soru sesini çalan ya da sonraki soruya geçen zamanlayıcı.
   Timer? _flowTimer;
@@ -58,6 +77,9 @@ class _QuizScreenState extends State<QuizScreen> {
     _firstTry = true;
     _locked = false;
     _finished = false;
+    _newRecord = false;
+    _streak = 0;
+    _cheer = null;
     _clearFeedback();
     _flow(const Duration(milliseconds: 500), _playQuestion);
   }
@@ -66,6 +88,7 @@ class _QuizScreenState extends State<QuizScreen> {
   void dispose() {
     _flowTimer?.cancel();
     _clearFeedback();
+    _confetti.dispose();
     super.dispose();
   }
 
@@ -93,14 +116,26 @@ class _QuizScreenState extends State<QuizScreen> {
       _sound.speak(item.audio);
       setState(() {
         _locked = true;
-        if (_firstTry) _stars++;
+        if (_firstTry) {
+          _stars++;
+          _streak++;
+        }
+        _cheer = _streak >= 3
+            ? '$_streak tane üst üste!'
+            : _cheers[_random.nextInt(_cheers.length)];
         _feedback[item.id] = CardFeedback.correct;
       });
+      _confetti.burst(
+        origin: const Offset(0.5, 0.55),
+        count: _streak >= 3 ? 60 : 30,
+        power: 0.7,
+      );
       _flow(const Duration(milliseconds: 1300), _nextRound);
     } else {
       HapticFeedback.heavyImpact();
       setState(() {
         _firstTry = false;
+        _streak = 0;
         _feedback[item.id] = CardFeedback.wrong;
       });
       _resetTimers[item.id]?.cancel();
@@ -113,10 +148,22 @@ class _QuizScreenState extends State<QuizScreen> {
 
   void _nextRound() {
     if (_roundNumber >= _engine.totalRounds) {
-      setState(() => _finished = true);
+      final record =
+          Progress.read(context)?.record(widget.category.id, _stars) ?? false;
+      setState(() {
+        _finished = true;
+        _newRecord = record;
+        _cheer = null;
+      });
+      if (record || _stars >= _engine.totalRounds * 0.6) {
+        _confetti
+          ..burst(origin: const Offset(0.2, 0.5), count: 60)
+          ..burst(origin: const Offset(0.8, 0.5), count: 60);
+      }
       return;
     }
     setState(() {
+      _cheer = null;
       _roundNumber++;
       _round = _engine.nextRound();
       _firstTry = true;
@@ -134,24 +181,27 @@ class _QuizScreenState extends State<QuizScreen> {
         if (didPop) _sound.sfx(Sfx.back);
       },
       child: Scaffold(
-        body: Column(
-          children: [
-            WaveHeader(
-              title: 'Dinle ve Bul',
-              subtitle: _finished
-                  ? category.title
-                  : '${category.title} · $_roundNumber / ${_engine.totalRounds}',
-              gradient: category.gradient,
-              height: 230,
-              trailing: _StarCounter(stars: _stars),
-            ),
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                child: _finished ? _results() : _question(),
+        body: ConfettiLayer(
+          controller: _confetti,
+          child: Column(
+            children: [
+              WaveHeader(
+                title: 'Dinle ve Bul',
+                subtitle: _finished
+                    ? category.title
+                    : '${category.title} · $_roundNumber / ${_engine.totalRounds}',
+                gradient: category.gradient,
+                height: 230,
+                trailing: _StarCounter(stars: _stars),
               ),
-            ),
-          ],
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: _finished ? _results() : _question(),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -167,16 +217,39 @@ class _QuizScreenState extends State<QuizScreen> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
           child: Column(
             children: [
-              FilledButton.icon(
-                onPressed: _playQuestion,
-                style: FilledButton.styleFrom(
-                  backgroundColor: category.gradient.last,
-                  minimumSize: const Size(220, 64),
+              _Pulse(
+                active: !_locked,
+                child: FilledButton.icon(
+                  onPressed: _playQuestion,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: category.gradient.last,
+                    minimumSize: const Size(220, 64),
+                  ),
+                  icon: const Icon(Icons.volume_up_rounded, size: 32),
+                  label: const Text('Tekrar dinle'),
                 ),
-                icon: const Icon(Icons.volume_up_rounded, size: 32),
-                label: const Text('Tekrar dinle'),
               ),
-              const SizedBox(height: 24),
+              SizedBox(
+                height: 56,
+                child: Center(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 450),
+                    switchInCurve: Curves.elasticOut,
+                    switchOutCurve: Curves.easeIn,
+                    transitionBuilder: (child, animation) => ScaleTransition(
+                      scale: animation,
+                      child: FadeTransition(opacity: animation, child: child),
+                    ),
+                    child: _cheer == null
+                        ? const SizedBox.shrink()
+                        : _CheerBubble(
+                            key: ValueKey('$_roundNumber-$_cheer'),
+                            text: _cheer!,
+                            color: category.gradient.last,
+                          ),
+                  ),
+                ),
+              ),
               SizedBox(
                 width: gridSize,
                 child: GridView.count(
@@ -186,17 +259,20 @@ class _QuizScreenState extends State<QuizScreen> {
                   mainAxisSpacing: 16,
                   crossAxisSpacing: 16,
                   children: [
-                    for (final item in _round.options)
-                      LearningCard(
+                    for (final (i, item) in _round.options.indexed)
+                      Entrance(
                         key: ValueKey('$_roundNumber-${item.id}'),
-                        item: item,
-                        style: category.style,
-                        index: category.items.indexOf(item),
-                        showLabel: category.style == CardStyle.glyph
-                            ? false
-                            : _feedback[item.id] == CardFeedback.correct,
-                        feedback: _feedback[item.id] ?? CardFeedback.none,
-                        onTap: () => _choose(item),
+                        delay: Duration(milliseconds: i * 70),
+                        child: LearningCard(
+                          item: item,
+                          style: category.style,
+                          index: category.items.indexOf(item),
+                          showLabel: category.style == CardStyle.glyph
+                              ? false
+                              : _feedback[item.id] == CardFeedback.correct,
+                          feedback: _feedback[item.id] ?? CardFeedback.none,
+                          onTap: () => _choose(item),
+                        ),
                       ),
                   ],
                 ),
@@ -222,11 +298,36 @@ class _QuizScreenState extends State<QuizScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.emoji_events_rounded,
-              size: 96,
-              color: AppColors.star,
+            const Entrance(
+              scale: 0,
+              offset: Offset(0, -0.5),
+              duration: Duration(milliseconds: 900),
+              child: Floating(
+                amplitude: 6,
+                tilt: 0.12,
+                period: Duration(milliseconds: 1600),
+                child: Icon(
+                  Icons.emoji_events_rounded,
+                  size: 110,
+                  color: AppColors.star,
+                  shadows: [
+                    Shadow(
+                      color: Color(0x55FFA000),
+                      blurRadius: 24,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+              ),
             ),
+            if (_newRecord)
+              const Entrance(
+                delay: Duration(milliseconds: 600),
+                scale: 0.2,
+                child: _RecordBadge(),
+              ),
+            const SizedBox(height: 8),
+            _StarRow(earned: _stars, total: total),
             const SizedBox(height: 8),
             Text(
               message,
@@ -302,6 +403,154 @@ class _StarCounter extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Doğru cevaptan sonra beliren tezahürat balonu.
+class _CheerBubble extends StatelessWidget {
+  const _CheerBubble({super.key, required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(30),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.4),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontFamily: kUiFont,
+          fontWeight: FontWeight.w800,
+          fontSize: 24,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+}
+
+/// Soru beklerken "Tekrar dinle" düğmesini nefes alır gibi büyütüp küçültür.
+class _Pulse extends StatefulWidget {
+  const _Pulse({required this.child, required this.active});
+
+  final Widget child;
+  final bool active;
+
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  void _sync() {
+    if (widget.active && Motion.ambientOf(context)) {
+      if (!_controller.isAnimating) _controller.repeat(reverse: true);
+    } else {
+      _controller
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_Pulse oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: Tween(
+        begin: 1.0,
+        end: 1.07,
+      ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut)),
+      child: widget.child,
+    );
+  }
+}
+
+/// Sonuç ekranında tek tek dolan yıldızlar.
+class _StarRow extends StatelessWidget {
+  const _StarRow({required this.earned, required this.total});
+
+  final int earned;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 2,
+      children: [
+        for (var i = 0; i < total; i++)
+          Entrance(
+            delay: Duration(milliseconds: 500 + i * 110),
+            scale: 0,
+            offset: const Offset(0, -0.8),
+            child: Icon(
+              i < earned ? Icons.star_rounded : Icons.star_outline_rounded,
+              size: 32,
+              color: i < earned ? AppColors.star : const Color(0xFFD9D5E8),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _RecordBadge extends StatelessWidget {
+  const _RecordBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFFD43B), Color(0xFFFF922B)],
+        ),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: const Text(
+        'Yeni rekor!',
+        style: TextStyle(
+          fontFamily: kUiFont,
+          fontWeight: FontWeight.w800,
+          fontSize: 20,
+          color: Colors.white,
         ),
       ),
     );

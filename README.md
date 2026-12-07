@@ -17,6 +17,16 @@ alfabeyi dokunarak dinlerler; **Dinle ve Bul** oyunuyla öğrendiklerini sınarl
 - **Dinle ve Bul:** Bir kelime okunur, çocuk dört karttan doğrusunu seçer.
   Her kategoride 10 soru var. İlk denemede bilinen her soru bir yıldız kazandırır.
   Yanlış kart sallanır, doğru kart yeşil olur ve adı görünür.
+- **Kart Kart:** Kartlar büyük boy ve tek tek kaydırılır, her kartta ses çalar.
+  Karta dokununca ters dönüp İngilizcesini ve Türkçesini gösterir.
+  Otomatik oynatma ve son kartta konfeti var.
+- **Rekorlar:** Her kategorinin en iyi yıldız sayısı cihazda saklanır ve ana
+  sayfadaki kartta görünür. Yeni rekorda kutlama yapılır.
+- **Bol animasyon:** Harf harf zıplayan açılış yazısı, yükselen baloncuklar,
+  sırayla beliren kartlar, süzülen kapak resimleri, dalgalanan başlıklar,
+  dokununca yayılan ses halkaları, doğru cevapta konfeti ve tezahürat,
+  art arda doğrularda seri, sonuçta tek tek dolan yıldızlar.
+  Cihazda "hareketi azalt" açıksa süs animasyonları durur.
 - **Sessiz mod:** Ana sayfadaki hoparlör düğmesiyle bütün sesler kapatılabilir.
 - iOS, Android ve web hedefleri var; tablet ve geniş ekranlarda kartlar ortalanır.
 
@@ -45,6 +55,7 @@ lib/
   app.dart                   MaterialApp ve ses servisinin kurulumu
   core/
     sound.dart               Tek bir yerden ses çalma (just_audio)
+    progress.dart            En iyi skorlar (shared_preferences)
     theme.dart               Renkler ve tema
   data/
     models.dart              LearningItem, LearningCategory
@@ -54,7 +65,9 @@ lib/
     home/                    Ana sayfa ve kategori kartları
     category/                Bir kategorinin kartları (dört kategori için tek ekran)
     quiz/                    Dinle ve Bul oyunu (kurallar quiz_engine.dart'ta)
+    flashcards/              Kart Kart modu
   widgets/                   Ortak kart ve başlık bileşenleri
+    anim/                    Konfeti, baloncuk, giriş ve süzülme animasyonları
 test/                        Birim ve widget testleri
 assets/
   audio/{alphabet,animals,colors,numbers,sfx,intro}/
